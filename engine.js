@@ -14,7 +14,11 @@ if(!id){if(/factorial|recursive|recursion|fact\(|countdown|def\s+\w+\(/.test(all
 const c=cases.find(x=>x.id===id);if(!c)return {kind:'uncertain',message:'The topic does not match a supported misconception family. Add the exact equation, force claim or code step.'};
 let match=false,contradiction=false;const compact=r.replace(/\s/g,'');
 if(id==='algebra'){match=/([a-z0-9]+)\^2\+([a-z0-9]+)\^2/.test(compact)||/square each term|square both terms|exponent.*separately/.test(r);contradiction=/\+2[a-z][a-z]|\+\d+[a-z]\+/.test(compact)||/not\s+(?:equal|true)|wrong|incorrect|missing|forgot|cross terms?/.test(r);}
-if(id==='calculus'){match=/\d+\(\d*[a-z][+-]\d+\)(?:\^\d+)?/.test(compact)||/power rule|outer derivative/.test(r);contradiction=/chain rule|inner derivative|multiply by|times\s*[23456789]|forgot|missing|incorrect/.test(r)||/6\(3x\+2\)|12\(4x-1\)\^2|10\(5x\+1\)/.test(compact);}
+if(id==='calculus'){
+// Only flag explicit omitted-factor derivatives of (mx+b)^n with m != 1.
+const expression=p.replace(/\s/g,'').match(/\(([+-]?\d+)([a-z])([+-]\d+)\)\^(\d+)/);
+if(expression){const m=Number(expression[1]),n=Number(expression[4]),inner=expression[1]+expression[2]+expression[3];if(Math.abs(m)>1&&n>=2&&n<=9){const suffix='('+inner+')'+(n===2?'':'^'+(n-1));const after=compact.includes('=')?compact.split('=').pop():compact;match=after.startsWith(String(n)+suffix);contradiction=after.startsWith(String(m*n)+suffix)||/chain rule|inner derivative|multiply by|times\s*[23456789]|forgot|missing|incorrect/.test(r);}}
+}
 if(id==='physics'){match=/heavier|larger mass|more massive|bigger|truck/.test(r)&&/larger force|more force|greater force|stronger force|force.*larger|force.*greater/.test(r);contradiction=/equal|same magnitude|opposite|not\s+(?:larger|greater|more)|wrong|incorrect|misconception/.test(r);}
 if(id==='recursion'){match=/no base case|without (?:a )?base case|no stopping|return\s+[^\n]*(?:fact|factorial|countdown|recur)\s*\(\s*\w+\s*-\s*1/.test(r);contradiction=/if\s+\w+\s*(?:==|<=|<)|base case.*return|stop at zero|incorrect|forgot|missing/.test(r);}
 if(!match||contradiction)return {kind:'uncertain',id,message:'This resembles '+c.label+', but the text is not unambiguous evidence for this misconception. Add the precise wrong step, or select the worked example.'};
