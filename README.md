@@ -47,3 +47,8 @@ The evidence lab reports local event data, including number of sessions, first-a
 No account, tracking scripts, database or hidden telemetry. Draft text and records are stored in browser local storage; records export excludes free-text input. The optional AI service transmits question and reasoning only after explicit user consent. Browser local storage is not encrypted at rest and may persist on a shared device; clear progress after use. The pattern classifier and keyword rubric are bounded heuristics, not validated pedagogical assessments. The local rate limiter is not distributed and should be supplemented with platform-level controls before broad public AI rollout. The current four curriculum modules are intentionally narrow.
 
 Created for ConstructEd 2026. AI-assisted implementation and design; educational content and deterministic rules are inspectable and auditable.
+
+
+
+### Visual design
+Rootlet adapts the free-remix Brightpath Framer template by Webestica, supplied as an editable design by the project owner. Template imagery is incorporated through its original Framer CDN, not redistributed as a standalone asset pack. The application implementation and diagnostic engine are Rootlet's own. Bricolage Grotesque and Instrument Sans are distributed under their included SIL Open Font License.
