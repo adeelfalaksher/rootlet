@@ -12,20 +12,53 @@ if(!p||!r)return {kind:'invalid',message:'Enter both the question and your reaso
 let id=subject==='auto'?null:subject;
 if(!id){if(/factorial|recursive|recursion|fact\(|countdown|def\s+\w+\(/.test(all))id='recursion';else if(/differentiat|derivative|chain rule|d\/dx/.test(all))id='calculus';else if(/force|collid|truck|newton|skater|cart/.test(all))id='physics';else if(/expand|binomial|square|\([a-z0-9]+\s*\+\s*[a-z0-9]+\)\^2/.test(all))id='algebra';}
 const c=cases.find(x=>x.id===id);if(!c)return {kind:'uncertain',message:'The topic does not match a supported misconception family. Add the exact equation, force claim or code step.'};
-let match=false,contradiction=false;const compact=r.replace(/\s/g,'');
-if(id==='algebra'){match=/([a-z0-9]+)\^2\+([a-z0-9]+)\^2/.test(compact)||/square each term|square both terms|exponent.*separately/.test(r);contradiction=/\+2[a-z][a-z]|\+\d+[a-z]\+/.test(compact)||/not\s+(?:equal|true)|wrong|incorrect|missing|forgot|cross terms?/.test(r);}
-if(id==='calculus'){
-// Only flag explicit omitted-factor derivatives of (mx+b)^n with m != 1.
-const expression=p.replace(/\s/g,'').match(/\(([+-]?\d+)([a-z])([+-]\d+)\)\^(\d+)/);
-if(expression){const m=Number(expression[1]),n=Number(expression[4]),inner=expression[1]+expression[2]+expression[3];if(Math.abs(m)>1&&n>=2&&n<=9){const suffix='('+inner+')'+(n===2?'':'^'+(n-1));const after=compact.includes('=')?compact.split('=').pop():compact;match=after.startsWith(String(n)+suffix);contradiction=after.startsWith(String(m*n)+suffix)||/chain rule|inner derivative|multiply by|times\s*[23456789]|forgot|missing|incorrect/.test(r);}}
+let match=false,contradiction=false;
+const compact=r.replace(/\s/g,'');
+const corrected=/\b(?:incorrect|wrong|misconception|forgot|missing|omitted|not true|not equal|not valid|not correct|should not|does not|doesn't|isn't|is not)\b/.test(r);
+// A result must be a complete mathematical term, not a prefix of a different expression.
+function exactLeadingMath(text,term){
+  let i=0,j=0;while(j<term.length){while(/\s/.test(text[i]||'')&&i<text.length)i++;if(text[i++]!==term[j++])return false;}
+  const tail=text.slice(i);if(!tail)return true;
+  if(/^\s*[+*/^=()0-9-]/.test(tail))return false;
+  return /^[.,;:!?]$|^[.,;:!?]\s|^\s+[a-z]{2,}\b/.test(tail);
 }
-if(id==='physics'){match=/heavier|larger mass|more massive|bigger|truck/.test(r)&&/larger force|more force|greater force|stronger force|force.*larger|force.*greater/.test(r);contradiction=/equal|same magnitude|opposite|not\s+(?:larger|greater|more)|wrong|incorrect|misconception/.test(r);}
-if(id==='recursion'){match=/no base case|without (?:a )?base case|no stopping|return\s+[^\n]*(?:fact|factorial|countdown|recur)\s*\(\s*\w+\s*-\s*1/.test(r);contradiction=/if\s+\w+\s*(?:==|<=|<)|base case.*return|stop at zero|incorrect|forgot|missing/.test(r);}
+const rhs=r.includes('=')?r.split('=').pop().trim():r;
+if(id==='algebra'){
+  // Only square-of-a-sum problems with a clearly identified two-term expression.
+  const expr=p.replace(/\s/g,'').match(/\(([a-z]|\d+)\+([a-z]|\d+)\)\^2/);
+  if(expr&&expr[1]!==expr[2]){
+    const [a,b]=[expr[1],expr[2]],square=x=>/^\d+$/.test(x)?[x+'^2',String(Number(x)**2)]:[x+'^2'];
+    const omissions=square(a).flatMap(x=>square(b).flatMap(y=>[x+'+'+y,y+'+'+x]));
+    match=omissions.some(term=>exactLeadingMath(rhs,term))||/square (?:each|both) term[s]? (?:separately|independently)|i square (?:each|both) term[s]?|exponent.*(?:applies|apply).*separately|square each term\.?$/.test(r);
+    contradiction=corrected||/\bcross(?:es| terms?| products?)\b|\bmiddle term\b|\+2[a-z][a-z]|\+\d+[a-z]\+/.test(compact+' '+r);
+  }
+}
+if(id==='calculus'){
+  // Only flag the omitted factor of (mx+b)^n where |m|>1, and an exact outer derivative.
+  const expression=p.replace(/\s/g,'').match(/\(([+-]?\d+)([a-z])([+-]\d+)\)\^(\d+)/);
+  if(expression){const m=Number(expression[1]),n=Number(expression[4]),inner=expression[1]+expression[2]+expression[3];if(Math.abs(m)>1&&n>=2&&n<=9){const suffix='('+inner+')'+(n===2?'':'^'+(n-1));match=exactLeadingMath(rhs,String(n)+suffix);contradiction=corrected||/\bchain rule\b|inner derivative|multiply by|times\s*[23456789]/.test(r);}}
+}
+if(id==='physics'){
+  // Match an asserted unequal interaction force, not a denial or a correct force pair.
+  match=/heavier|larger mass|more massive|bigger|truck/.test(r)&&/larger force|more force|greater force|stronger force|force.*larger|force.*greater/.test(r);
+  contradiction=corrected||/\bequal\b|same magnitude|opposite|\bnot\b|doesn't|isn't|cannot|can't/.test(r);
+}
+if(id==='recursion'){
+  // Explicit unconditional recursion is evidence only when no stopping branch is present.
+  const raw=String(reasoning||'').toLowerCase().replace(/\r/g,'');
+  const definition=raw.match(/\bdef\s+([a-z_]\w*)\s*\(/),name=definition?definition[1]:'(?:fact|factorial|countdown|recur)';
+  const unconditional=new RegExp('return\\s+[^\\n;#]*\\b'+name+'\\s*\\(\\s*\\w+\\s*-\\s*1\\s*\\)').test(raw);
+  match=/no base case|without (?:a )?base case|no stopping/.test(r)||unconditional;
+  contradiction=corrected||/\b(?:if|elif|else|match|case|try|except)\b/.test(raw.replace(/#.*$/gm,''))||/base case.*return|stop at zero|won't terminate|will not terminate|never terminate|infinite recursion|stack overflow/.test(r);
+}
 if(!match||contradiction)return {kind:'uncertain',id,message:'This resembles '+c.label+', but the text is not unambiguous evidence for this misconception. Add the precise wrong step, or select the worked example.'};
 return {kind:'match',id,evidence:c.evidence,confidence:'Pattern-supported hypothesis'};
 }
-function teachCheck(c,index,explanation){if(index!==c.correct)return {pass:false,message:'The selected explanation does not identify the root cause. Revisit the visual or coach.'};let t=normalize(explanation);if(t.length<24)return {pass:false,message:'Add more reasoning in your own words. Explain what rule applies and why.'};if(!c.keywords.every(group=>group.some(k=>t.includes(k))))return {pass:false,message:'Link the concept to why the peer’s rule fails, then try again.'};return {pass:true,message:'Your selection and explanation mention the key concept. Now test it on a new problem. This is a local rubric check, not expert grading.'};}
+function teachCheck(c,index,explanation){if(index!==c.correct)return {pass:false,message:'The selected explanation does not identify the root cause. Revisit the visual or coach.'};let t=normalize(explanation);if(t.length<24)return {pass:false,message:'Add more reasoning in your own words. Explain what rule applies and why.'};const keyword=(k)=>k.length<=3?new RegExp('(?:^|[^a-z0-9])'+k+'(?:$|[^a-z0-9])').test(t):t.includes(k);
+const falseClaim={algebra:/no (?:cross|middle)|cross (?:terms|products) (?:are )?not needed|square each term independently/,calculus:/do not multiply|don't multiply|inner derivative (?:is )?unnecessary/,physics:/forces (?:are )?not equal|heavier (?:object|person|truck) (?:always )?exerts (?:a )?larger force/,recursion:/no base case (?:is )?needed|base case (?:is )?unnecessary|stops automatically/}[c.id];
+if((falseClaim&&falseClaim.test(t))||!c.keywords.every(group=>group.some(keyword)))return {pass:false,message:'Link the concept to why the peer’s rule fails, then try again.'};return {pass:true,message:'Your selection and explanation mention the key concept. Now test it on a new problem. This is a local rubric check, not expert grading.'};}
 function aggregate(records){let total=records.length,completed=records.filter(r=>r.completed),transfers=records.filter(r=>r.transferAttempts>0),first=transfers.filter(r=>r.firstTransferCorrect).length,ref=completed.filter(r=>Number.isFinite(r.before)&&Number.isFinite(r.after));return {total,completed:completed.length,transfers:transfers.length,first,rate:transfers.length?Math.round(100*first/transfers.length):null,meanLoadChange:ref.length?Math.round(10*ref.reduce((a,r)=>a+r.before-r.after,0)/ref.length)/10:null,reviewed:ref.length};}
 return {cases,normalize,diagnose,teachCheck,aggregate};
 })();
 if (typeof module !== 'undefined') module.exports = RootletEngine;
+
